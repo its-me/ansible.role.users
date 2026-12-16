@@ -1,0 +1,38 @@
+---
+# users defaults
+
+
+users_packages:
+  - sudo
+
+
+users_shell: /bin/bash
+users_base_dir: /home
+users_update_password: on_create
+
+
+users_sudoers_file: /etc/sudoers
+users_sudoers_dir: /etc/sudoers.d
+
+
+users_all: []
+users_env: []
+users_host: []
+
+users_groups_all: []
+users_groups_env: []
+users_groups_host: []
+
+users_admins: []
+
+users_removed: []
+users_groups_removed: []
+
+
+# merged by name, host over environment over all; users and users_groups role parameters replace them
+users_add: >-
+  {{ users if users is defined else
+  users_all | community.general.lists_mergeby(users_env, users_host, 'user', recursive=true) }}
+users_groups_add: >-
+  {{ users_groups if users_groups is defined else
+  users_groups_all | community.general.lists_mergeby(users_groups_env, users_groups_host, 'group', recursive=true) }}

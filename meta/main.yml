@@ -1,0 +1,16 @@
+---
+# users meta
+
+
+dependencies:
+  - role: apt
+    apt_packages: '{{ users_packages }}'
+    tags: ['users', 'packages']
+
+
+galaxy_info:
+  standalone: false
+  role_name: users
+  namespace: its_me
+  author: Sergey Kanafyev
+  description: Manages users, groups, SSH authorized keys and sudo access on Debian

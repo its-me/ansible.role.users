@@ -1,0 +1,134 @@
+---
+# users tasks
+
+
+- name: Include sudoers directory
+  ansible.builtin.lineinfile:
+    path: '{{ users_sudoers_file }}'
+    regexp: '^[#@]includedir\s+{{ users_sudoers_dir | regex_escape }}$'
+    line: '@includedir {{ users_sudoers_dir }}'
+    validate: visudo -cf %s
+  become: true
+  tags: ['users', 'sudo']
+
+
+- name: Add groups and users
+  become: true
+  tags: ['users', 'add']
+  block:
+    - name: Get existing users
+      ansible.builtin.getent:
+        database: passwd
+
+    - name: Get existing groups
+      ansible.builtin.getent:
+        database: group
+
+    - name: Add groups
+      ansible.builtin.group:
+        name: '{{ item.group }}'
+        gid: '{{ item.gid if item.gid is defined and item.group not in ansible_facts["getent_group"] else omit }}'
+        system: '{{ item.system | default(false) | bool }}'
+        state: present
+      loop: '{{ users_groups_add | rejectattr("group", "in", users_groups_removed) }}'
+      loop_control:
+        label: '{{ item.group }}'
+
+    - name: Add primary groups of users
+      ansible.builtin.group:
+        name: '{{ item.group | default(item.user) }}'
+        gid: >-
+          {{ item.gid | default(item.uid)
+          if (item.gid is defined or item.uid is defined) and item.group | default(item.user) not in ansible_facts["getent_group"]
+          else omit }}
+        system: '{{ item.system | default(false) | bool }}'
+        state: present
+      loop: '{{ users_add | rejectattr("user", "in", users_removed) | rejectattr("user", "in", ansible_facts["getent_passwd"]) }}'
+      loop_control:
+        label: '{{ item.group | default(item.user) }}'
+
+    - name: Add users
+      ansible.builtin.user:
+        name: '{{ item.user }}'
+        comment: '{{ item.realname | default(item.user + " user") }}'
+        shell: '{{ item.shell | default(users_shell) }}'
+        home: '{{ omit if users_exists else item.base_dir | default(users_base_dir) + "/" + item.user }}'
+        uid: '{{ item.uid if item.uid is defined and not users_exists else omit }}'
+        group: '{{ omit if users_exists else item.group | default(item.user) }}'
+        groups: '{{ item.groups | default(omit) }}'
+        append: '{{ true if item.groups is defined else omit }}'
+        system: '{{ item.system | default(false) | bool }}'
+        password: >-
+          {{ item.password | password_hash("sha512", (item.user + inventory_hostname) | hash("sha256") | truncate(16, true, ""))
+          if item.password is defined else "!" }}
+        update_password: '{{ item.update_password | default(users_update_password) }}'
+        state: present
+      vars:
+        users_exists: '{{ item.user in ansible_facts["getent_passwd"] }}'
+      loop: '{{ users_add | rejectattr("user", "in", users_removed) }}'
+      loop_control:
+        label: '{{ item.user }}'
+
+    - name: Add SSH keys
+      ansible.posix.authorized_key:
+        user: '{{ item.user }}'
+        key: "{{ item.sshkeys | join('\n') }}"
+        exclusive: true
+        state: present
+      loop: '{{ users_add | rejectattr("user", "in", users_removed) | selectattr("sshkeys", "defined") }}'
+      loop_control:
+        label: '{{ item.user }}'
+
+    - name: Allow admins sudo without password
+      ansible.builtin.copy:
+        content: "{{ item.user }} ALL=(ALL) NOPASSWD:ALL\n"
+        dest: '{{ users_sudoers_dir }}/95-{{ item.user }}'
+        owner: root
+        group: root
+        mode: '0440'
+        validate: visudo -cf %s
+      loop: '{{ users_add | rejectattr("user", "in", users_removed) | selectattr("user", "in", users_admins) }}'
+      loop_control:
+        label: '{{ item.user }}'
+
+
+- name: Remove users and groups
+  become: true
+  tags: ['users', 'remove']
+  block:
+    - name: Remove users
+      ansible.builtin.user:
+        name: '{{ item }}'
+        state: absent
+        remove: true
+      loop: '{{ users_removed }}'
+
+    - name: Remove groups
+      ansible.builtin.group:
+        name: '{{ item }}'
+        state: absent
+      loop: '{{ users_groups_removed }}'
+
+    - name: Remove sudoers files of removed users
+      ansible.builtin.file:
+        path: '{{ users_sudoers_dir }}/95-{{ item }}'
+        state: absent
+      loop: '{{ users_removed }}'
+
+    - name: Find removed users in sudoers
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -rE
+          - '^({{ users_removed | map("regex_escape") | join("|") }})\s'
+          - '{{ users_sudoers_file }}'
+          - '{{ users_sudoers_dir }}'
+      register: users_sudoers_removed
+      changed_when: false
+      failed_when: users_sudoers_removed.rc > 1
+      when: users_removed | length > 0
+
+    - name: Fail if removed users are still in sudoers
+      ansible.builtin.fail:
+        msg: 'Removed users found in sudoers: {{ users_sudoers_removed.stdout_lines | join(", ") }}'
+      when: users_sudoers_removed.stdout_lines | default([]) | length > 0
