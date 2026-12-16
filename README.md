@@ -115,6 +115,14 @@ dependencies:
 | `add` | Groups, users, SSH keys and admin sudoers files |
 | `remove` | Removing users, groups and their sudoers files |
 
+## Testing
+
+The Molecule scenario in `molecule/default` runs the role in an unprivileged Debian container, checks that a second run changes nothing and verifies the users, groups, SSH keys and sudoers files:
+
+```bash
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:$PWD" -w "$PWD" -e HOME=/tmp ghcr.io/its-me/ansible:molecule test
+```
+
 ## License
 
 [GPL-3.0-or-later](LICENSE)

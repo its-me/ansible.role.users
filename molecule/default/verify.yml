@@ -1,0 +1,46 @@
+---
+# users molecule verify
+
+
+- name: Verify
+  hosts: all
+  tasks:
+    - name: Read accounts
+      ansible.builtin.getent:
+        database: '{{ item }}'
+      loop: [passwd, group]
+
+    - name: Read files
+      ansible.builtin.slurp:
+        src: '{{ item }}'
+      register: verify_files
+      loop:
+        - /home/alice/.ssh/authorized_keys
+        - /etc/sudoers.d/95-alice
+        - /etc/sudoers
+
+    - name: Check sudoers file of removed user
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/95-olduser
+      register: verify_olduser_sudoers
+
+    - name: Check users, groups and files
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['getent_passwd']['alice'][1] == '2001'
+          - ansible_facts['getent_passwd']['alice'][3] == 'Alice'
+          - ansible_facts['getent_passwd']['alice'][5] == '/bin/sh'
+          - ansible_facts['getent_group']['alice'][1] == '2001'
+          - ansible_facts['getent_group']['devs'][1] == '3000'
+          - "'alice' in ansible_facts['getent_group']['devs'][2].split(',')"
+          - ansible_facts['getent_passwd']['bob'][4] == '/home/bob'
+          - ansible_facts['getent_passwd']['carol'][1] == '1500'
+          - ansible_facts['getent_passwd']['carol'][5] == '/bin/sh'
+          - ansible_facts['getent_passwd']['svc'][1] | int < 1000
+          - ansible_facts['getent_passwd']['svc'][5] == '/usr/sbin/nologin'
+          - "'olduser' not in ansible_facts['getent_passwd']"
+          - "'oldgroup' not in ansible_facts['getent_group']"
+          - not verify_olduser_sudoers.stat.exists
+          - "'alice@test' in verify_files.results[0].content | b64decode"
+          - verify_files.results[1].content | b64decode == 'alice ALL=(ALL) NOPASSWD:ALL\n'
+          - "'@includedir /etc/sudoers.d' in verify_files.results[2].content | b64decode"

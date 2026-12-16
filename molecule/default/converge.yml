@@ -1,0 +1,37 @@
+---
+# users molecule converge
+
+
+- name: Converge
+  hosts: all
+  vars:
+    users_groups_all:
+      - group: devs
+        gid: 3000
+    users_all:
+      - user: alice
+        uid: 2001
+        realname: Alice
+        groups: devs
+        password: secret
+        update_password: always
+        sshkeys:
+          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZrFOCaZnmX9NBbOzaMvOHIwz4UMEoBqIQRMNyqdNnv alice@test
+      - user: bob
+      - user: carol
+        uid: 2500
+        shell: /bin/sh
+      - user: svc
+        system: true
+        shell: /usr/sbin/nologin
+    users_env:
+      - user: alice
+        shell: /bin/sh
+    users_admins:
+      - alice
+    users_removed:
+      - olduser
+    users_groups_removed:
+      - oldgroup
+  roles:
+    - role: its_me.users

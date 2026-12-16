@@ -1,0 +1,31 @@
+---
+# users molecule prepare
+
+
+- name: Prepare
+  hosts: all
+  tasks:
+    - name: Add group to remove
+      ansible.builtin.group:
+        name: oldgroup
+
+    - name: Add users to remove and to keep with their UID
+      ansible.builtin.user:
+        name: '{{ item.name }}'
+        uid: '{{ item.uid | default(omit) }}'
+      loop:
+        - name: olduser
+        - name: carol
+          uid: 1500
+
+    - name: Create sudoers directory, before the role installs sudo
+      ansible.builtin.file:
+        path: /etc/sudoers.d
+        state: directory
+        mode: '0750'
+
+    - name: Add sudoers file of user to remove
+      ansible.builtin.copy:
+        content: "olduser ALL=(ALL) ALL\n"
+        dest: /etc/sudoers.d/95-olduser
+        mode: '0440'
