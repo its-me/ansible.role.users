@@ -80,8 +80,8 @@
         label: '{{ item.user }}'
 
     - name: Allow admins sudo without password
-      ansible.builtin.copy:
-        content: "{{ item.user }} ALL=(ALL) NOPASSWD:ALL\n"
+      ansible.builtin.template:
+        src: etc/sudoers.d/admin.j2
         dest: '{{ users_sudoers_dir }}/95-{{ item.user }}'
         owner: root
         group: root
