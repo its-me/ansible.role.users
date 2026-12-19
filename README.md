@@ -14,7 +14,7 @@ Existing users keep their UID, home directory and primary group; the other setti
 
 ## Requirements
 
-- `apt` role, found by its short name: next to this role in `roles/`, or in the same collection
+- [`apt`](https://github.com/its-me/ansible.role.apt) role, found by its short name: next to this role in `roles/`, or in the same collection
 - `community.general` collection
 - `ansible.posix` collection
 
